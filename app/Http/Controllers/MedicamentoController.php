@@ -5,16 +5,15 @@ namespace App\Http\Controllers;
 use App\Models\Medicamento;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class MedicamentoController extends Controller
 {
-     // Consultar los medicamentos activos
+    // Consultar los medicamentos activos
     public function index()
     {
-        $medicamentos = Medicamento::with('tratamientos')
-            ->where('estado', 'activo')
-            ->get();
+        $medicamentos = Medicamento::with('tratamientos')->where('estado', 'activo')->orderBy('nombre')->get();
 
         return response()->json([
             'mensaje' => 'Medicamentos consultados correctamente',
@@ -22,11 +21,29 @@ class MedicamentoController extends Controller
         ]);
     }
 
+    // Consultar todos los medicamentos para el administrador
+    public function adminIndex(Request $request)
+    {
+        $query = Medicamento::with('tratamientos')->withCount('aplicaciones');
+
+        if ($request->filled('estado')) {
+            $query->where('estado', $request->estado);
+        }
+
+        if ($request->filled('buscar')) {
+            $query->where('nombre', 'ILIKE', '%' . $request->buscar . '%');
+        }
+
+        return response()->json([
+            'mensaje' => 'Medicamentos consultados correctamente',
+            'medicamentos' => $query->orderBy('nombre')->get()
+        ]);
+    }
+
     // Consultar un medicamento
     public function show($id)
     {
-        $medicamento = Medicamento::with('tratamientos')
-            ->findOrFail($id);
+        $medicamento = Medicamento::with('tratamientos')->withCount('aplicaciones')->findOrFail($id);
 
         return response()->json([
             'mensaje' => 'Medicamento consultado correctamente',
@@ -44,26 +61,34 @@ class MedicamentoController extends Controller
             'imagen' => 'nullable|string|max:255',
             'dosis' => 'required|string|max:100',
             'frecuencia' => 'required|string|max:100',
-            'tratamientos' => 'required|array|min:1',
+            'tratamientos' => 'sometimes|array',
             'tratamientos.*' => 'integer|distinct|exists:tratamientos,id'
         ]);
 
-        $medicamento = DB::transaction(function () use ($datos) {
-            $tratamientos = $datos['tratamientos'];
+        try {
+            $medicamento = DB::transaction(function () use ($datos) {
+                $tratamientos = $datos['tratamientos'] ?? [];
+                unset($datos['tratamientos']);
 
-            unset($datos['tratamientos']);
+                $datos['estado'] = 'activo';
 
-            $medicamento = Medicamento::create($datos);
+                $medicamento = Medicamento::create($datos);
+                $medicamento->tratamientos()->sync($tratamientos);
 
-            $medicamento->tratamientos()->sync($tratamientos);
+                return $medicamento->load('tratamientos');
+            });
 
-            return $medicamento->load('tratamientos');
-        });
+            return response()->json([
+                'mensaje' => 'Medicamento creado correctamente',
+                'medicamento' => $medicamento
+            ], 201);
+        } catch (Throwable $e) {
+            Log::error('Error al crear medicamento', ['error' => $e->getMessage()]);
 
-        return response()->json([
-            'mensaje' => 'Medicamento creado correctamente',
-            'medicamento' => $medicamento
-        ], 201);
+            return response()->json([
+                'mensaje' => 'No se pudo registrar el medicamento.'
+            ], 500);
+        }
     }
 
     // Actualizar un medicamento
@@ -78,44 +103,33 @@ class MedicamentoController extends Controller
             'imagen' => 'sometimes|nullable|string|max:255',
             'dosis' => 'sometimes|required|string|max:100',
             'frecuencia' => 'sometimes|required|string|max:100',
-            'tratamientos' => 'sometimes|required|array|min:1',
+            'tratamientos' => 'sometimes|array',
             'tratamientos.*' => 'integer|distinct|exists:tratamientos,id'
         ]);
 
-        DB::transaction(function () use ($medicamento, $datos) {
-            $tratamientos = $datos['tratamientos'] ?? null;
+        try {
+            DB::transaction(function () use ($medicamento, $datos) {
+                $tratamientos = $datos['tratamientos'] ?? null;
+                unset($datos['tratamientos']);
 
-            unset($datos['tratamientos']);
+                $medicamento->update($datos);
 
-            $medicamento->update($datos);
+                if ($tratamientos !== null) {
+                    $medicamento->tratamientos()->sync($tratamientos);
+                }
+            });
 
-            if ($tratamientos !== null) {
-                $medicamento->tratamientos()->sync($tratamientos);
-            }
-        });
-
-        return response()->json([
-            'mensaje' => 'Medicamento actualizado correctamente',
-            'medicamento' => $medicamento->load('tratamientos')
-        ]);
-    }
-
-    // Eliminar un medicamento
-    public function destroy($id)
-    {
-        $medicamento = Medicamento::findOrFail($id);
-
-        if ($medicamento->aplicaciones()->exists()) {
             return response()->json([
-                'mensaje' => 'No se puede eliminar porque tiene aplicaciones registradas. Puedes suspenderlo.'
-            ], 409);
+                'mensaje' => 'Medicamento actualizado correctamente',
+                'medicamento' => $medicamento->load('tratamientos')
+            ]);
+        } catch (Throwable $e) {
+            Log::error('Error al actualizar medicamento', ['medicamento_id' => $id, 'error' => $e->getMessage()]);
+
+            return response()->json([
+                'mensaje' => 'No se pudo actualizar el medicamento.'
+            ], 500);
         }
-
-        $medicamento->delete();
-
-        return response()->json([
-            'mensaje' => 'Medicamento eliminado correctamente'
-        ]);
     }
 
     // Suspender un medicamento
@@ -123,14 +137,20 @@ class MedicamentoController extends Controller
     {
         $medicamento = Medicamento::findOrFail($id);
 
-        $medicamento->update([
-            'estado' => 'suspendido'
-        ]);
+        try {
+            $medicamento->update(['estado' => 'suspendido']);
 
-        return response()->json([
-            'mensaje' => 'Medicamento suspendido correctamente',
-            'medicamento' => $medicamento
-        ]);
+            return response()->json([
+                'mensaje' => 'Medicamento suspendido correctamente',
+                'medicamento' => $medicamento
+            ]);
+        } catch (Throwable $e) {
+            Log::error('Error al suspender medicamento', ['medicamento_id' => $id, 'error' => $e->getMessage()]);
+
+            return response()->json([
+                'mensaje' => 'No se pudo suspender el medicamento.'
+            ], 500);
+        }
     }
 
     // Activar un medicamento
@@ -138,13 +158,49 @@ class MedicamentoController extends Controller
     {
         $medicamento = Medicamento::findOrFail($id);
 
-        $medicamento->update([
-            'estado' => 'activo'
-        ]);
+        try {
+            $medicamento->update(['estado' => 'activo']);
 
-        return response()->json([
-            'mensaje' => 'Medicamento activado correctamente',
-            'medicamento' => $medicamento
-        ]);
+            return response()->json([
+                'mensaje' => 'Medicamento activado correctamente',
+                'medicamento' => $medicamento
+            ]);
+        } catch (Throwable $e) {
+            Log::error('Error al activar medicamento', ['medicamento_id' => $id, 'error' => $e->getMessage()]);
+
+            return response()->json([
+                'mensaje' => 'No se pudo activar el medicamento.'
+            ], 500);
+        }
+    }
+
+    // Eliminar definitivamente un medicamento
+    public function destroy(Request $request, $id)
+    {
+        if (!$request->boolean('confirmar')) {
+            return response()->json([
+                'mensaje' => 'Debes confirmar la eliminación definitiva del medicamento.'
+            ], 409);
+        }
+
+        $medicamento = Medicamento::findOrFail($id);
+
+        try {
+            DB::transaction(function () use ($medicamento) {
+                $medicamento->aplicaciones()->delete();
+                $medicamento->tratamientos()->detach();
+                $medicamento->delete();
+            });
+
+            return response()->json([
+                'mensaje' => 'Medicamento eliminado correctamente junto con sus registros relacionados.'
+            ]);
+        } catch (Throwable $e) {
+            Log::error('Error al eliminar medicamento', ['medicamento_id' => $id, 'error' => $e->getMessage()]);
+
+            return response()->json([
+                'mensaje' => 'No se pudo eliminar el medicamento.'
+            ], 500);
+        }
     }
 }

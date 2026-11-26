@@ -144,7 +144,7 @@ Route::middleware('auth:sanctum')->group(function () {
 Route::middleware(['auth:sanctum', 'admin'])->group(function () {
 
     Route::get('/admin/dashboard', [DashboardController::class, 'index']);
-    
+
     // Administración de plantas
     Route::get('/admin/plant', [PlantController::class, 'adminIndex'])->name('api.v1.plant.adminIndex');
     Route::get('/admin/plant/{id}', [PlantController::class, 'adminShow'])->name('api.v1.plant.adminShow');
@@ -203,6 +203,7 @@ Route::middleware(['auth:sanctum', 'admin'])->group(function () {
     Route::delete('/medicamentos/{id}', [MedicamentoController::class, 'destroy']);
     Route::patch('/medicamentos/{id}/suspender', [MedicamentoController::class, 'suspender']);
     Route::patch('/medicamentos/{id}/activar', [MedicamentoController::class, 'activar']);
+    Route::get('/admin/medicamentos', [MedicamentoController::class, 'adminIndex']);
 
     // Administración de usuarios
     Route::get('/admin/users', [UserController::class, 'index'])->name('api.v1.user.index');
@@ -219,6 +220,13 @@ Route::middleware(['auth:sanctum', 'admin'])->group(function () {
 
     // Administración de planes
     Route::get('/admin/planes', [PlanController::class, 'adminIndex']);
+    Route::put('/admin/planes/{id}', [PlanController::class, 'update']);
+
+    // Administración de suscripciones
+    Route::get('/admin/suscripciones', [SuscripcionController::class, 'adminIndex']);
+    Route::get('/admin/suscripciones/{id}', [SuscripcionController::class, 'adminShow'])->whereNumber('id');
+
     // Administración de pagos
     Route::get('/admin/pagos', [PagoController::class, 'adminIndex']);
+    Route::get('/admin/pagos/{id}', [PagoController::class, 'adminShow'])->whereNumber('id');
 });

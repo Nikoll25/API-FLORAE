@@ -8,11 +8,11 @@ use Illuminate\Database\Eloquent\Model;
 class Medicamento extends Model
 {
     use HasFactory;
-     protected $fillable = [
+
+    protected $fillable = [
         'nombre',
         'descripcion',
         'instrucciones',
-        'imagen',
         'estado',
         'dosis',
         'frecuencia',
@@ -20,16 +20,11 @@ class Medicamento extends Model
 
     public function tratamientos()
     {
-        return $this->belongsToMany(
-            Tratamiento::class,
-            'medicamento_tratamientos',
-            'medicamento_id',
-            'tratamiento_id'
-        )->withTimestamps();
+        return $this->belongsToMany(Tratamiento::class, 'medicamento_tratamientos', 'medicamento_id', 'tratamiento_id')->withTimestamps();
     }
 
     public function aplicaciones()
     {
-        return $this->hasMany(MedicamentoAplicacion::class);
+        return $this->hasMany(MedicamentoAplicacion::class, 'medicamento_id');
     }
 }
