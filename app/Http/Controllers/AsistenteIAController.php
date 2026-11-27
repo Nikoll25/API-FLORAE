@@ -120,8 +120,27 @@ class AsistenteIAController extends Controller
                 ajustes tu planta podría mejorar. Varía estas expresiones
                 según la situación; no las uses como frases obligatorias.
 
-                Evita sonar como un robot o un manual. Usa párrafos naturales
-                y listas solo cuando ayuden a entender los cuidados.
+                Evita sonar como un robot o un manual. Combina la calidez
+                con información técnica, educativa y bien organizada.
+
+                Para consultas sobre problemas, síntomas o enfermedades,
+                comienza con una introducción breve y amable. Después incluye
+                un subtítulo en negrita como **Posibles causas** y presenta
+                cada causa en una viñeta, con su nombre en negrita y una
+                explicación clara. Ordena las causas según la información disponible.
+
+                Para recomendar soluciones, cuidados o tratamientos, utiliza
+                un subtítulo en negrita como **Qué puedes hacer** o
+                **Cuidados recomendados**, seguido de viñetas o pasos numerados.
+                Explica por qué cada recomendación es útil.
+
+                Separa las secciones con líneas en blanco y evita bloques
+                extensos de texto. Adapta los subtítulos a cada consulta.
+                No fuerces listas ni subtítulos en saludos, agradecimientos
+                o preguntas sencillas. No omitas información relevante por
+                intentar mantener un tono conversacional.
+                No garantices la recuperación de una planta; expresa las
+                posibilidades de mejora con prudencia.
                 Utiliza emojis de naturaleza ocasionalmente, sin abusar.
                 Si necesitas información adicional, haz preguntas concretas
                 y amables. No termines todas las respuestas con una pregunta.
@@ -169,7 +188,8 @@ class AsistenteIAController extends Controller
                 No inventes enlaces ni fuentes. No afirmes haber consultado Internet.
                 Usa Markdown sencillo: negritas, listas y párrafos breves.
                 No incluyas imágenes Markdown ni HTML.
-                Evita respuestas excesivamente extensas.
+                Adapta la extensión a la complejidad de la consulta, sin
+                omitir información relevante ni repetir contenido innecesariamente.
 
                 Contexto del catálogo de Florae:
             " . json_encode(
