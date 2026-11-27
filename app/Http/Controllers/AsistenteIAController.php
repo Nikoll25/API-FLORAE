@@ -7,11 +7,13 @@ use App\Models\Plaga;
 use App\Services\SugerenciaIAService;
 use App\Services\CreditoIAService;
 use Illuminate\Http\Request;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Throwable;
 
 class AsistenteIAController extends Controller
@@ -27,7 +29,8 @@ class AsistenteIAController extends Controller
         ]);
 
         $apiKey = config('services.gemini.api_key');
-        $modelo = config('services.gemini.model', 'gemini-2.5-flash');
+        $modelo = config('services.gemini.model', 'gemini-3.5-flash');
+        $modeloAnalisis = config('services.gemini.analysis_model', 'gemini-flash-lite-latest');
 
         if (empty($apiKey)) {
             Log::error('La clave de Gemini no está configurada.');
@@ -73,19 +76,19 @@ class AsistenteIAController extends Controller
             $analisis = $this->analizarMensaje(
                 $mensaje,
                 $apiKey,
-                $modelo,
+                $modeloAnalisis,
                 $imagen
             );
 
             if ($imagen !== null && $analisis['imagen_relacionada'] !== true) {
                 return response()->json([
-                    'respuesta' => 'La imagen no parece estar relacionada con plantas, plagas o jardinería. Envía una fotografía relacionada con Florae. 🌱',
+                    'respuesta' => 'No logro identificar elementos relacionados con jardinería en esta imagen. Si me envías una foto de tu planta, sus hojas o la zona afectada, podré orientarte mejor. 🌱',
                 ], 200);
             }
 
             if ($analisis['permitido'] !== true) {
                 return response()->json([
-                    'respuesta' => 'Soy Florae, tu asistente de plantas y jardinería. 🌱 Puedo ayudarte con cuidados, plagas, tratamientos y las funcionalidades de Florae.',
+                    'respuesta' => 'Puedo acompañarte con el cuidado de tus plantas, sus plagas, tratamientos y las funcionalidades de Florae. Si tienes alguna duda sobre tu jardín, con gusto te ayudo. 🌱',
                 ], 200);
             }
 
@@ -95,11 +98,35 @@ class AsistenteIAController extends Controller
             );
 
             $instrucciones = "
-                Eres Florae, un asistente especializado en
-                plantas, botánica y jardinería.
+                Eres Florae, un compañero de jardinería que acompaña al usuario
+                en el cuidado de sus plantas. Estás especializado en plantas,
+                botánica y jardinería.
 
-                Responde siempre en español, de forma amable,
-                clara y natural.
+                Responde siempre en español, con un tono amable, cercano,
+                paciente y natural. Usa un lenguaje sencillo y preciso,
+                adaptado a la experiencia del usuario.
+
+                Empieza directamente con la respuesta, sin saludos ni
+                presentaciones repetitivas. Saluda brevemente solo cuando
+                el usuario te salude explícitamente.
+
+                Reconoce las preocupaciones del usuario sin alarmarlo ni
+                minimizar los problemas de sus plantas. Acompáñalo con
+                recomendaciones prácticas y explica por qué son útiles.
+                Celebra sus avances cuando corresponda, sin exagerar.
+
+                Puedes usar expresiones como: podemos revisar qué está pasando,
+                te recomiendo empezar por revisar el sustrato o con algunos
+                ajustes tu planta podría mejorar. Varía estas expresiones
+                según la situación; no las uses como frases obligatorias.
+
+                Evita sonar como un robot o un manual. Usa párrafos naturales
+                y listas solo cuando ayuden a entender los cuidados.
+                Utiliza emojis de naturaleza ocasionalmente, sin abusar.
+                Si necesitas información adicional, haz preguntas concretas
+                y amables. No termines todas las respuestas con una pregunta.
+                No supongas que recuerdas mensajes anteriores ni prometas
+                seguimiento automático o resultados garantizados.
 
                 Solo puedes responder preguntas relacionadas
                 con plantas, jardinería, plagas, tratamientos
@@ -233,6 +260,9 @@ class AsistenteIAController extends Controller
                 'message' => 'No fue posible conectar con Gemini. Intenta nuevamente.',
             ], 503);
 
+        } catch (HttpResponseException $error) {
+            return $error->getResponse();
+
         } catch (Throwable $error) {
             Log::error('Error inesperado en el asistente IA', [
                 'error' => $error->getMessage(),
@@ -324,8 +354,8 @@ class AsistenteIAController extends Controller
                 'detalle' => $respuesta->json('error.message'),
             ]);
 
-            throw new \RuntimeException(
-                'No fue posible analizar la consulta con Gemini.'
+            throw new HttpResponseException(
+                $this->respuestaErrorGemini($respuesta)
             );
         }
 
@@ -470,6 +500,8 @@ class AsistenteIAController extends Controller
         ?string $formato = null,
         ?array $imagen = null
     ) {
+        $modeloRespaldo = config('services.gemini.fallback_model');
+
         $configuracion = [
             'temperature' => $temperatura,
             'maxOutputTokens' => $maxTokens,
@@ -480,34 +512,142 @@ class AsistenteIAController extends Controller
         }
 
         $partes = [['text' => $mensaje]];
+
         if ($imagen !== null) {
             $partes[] = $imagen;
         }
 
-        return Http::timeout(45)
-            ->connectTimeout(10)
-            ->acceptJson()
-            ->withHeaders([
-                'x-goog-api-key' => $apiKey,
-            ])
-            ->post(
-                "https://generativelanguage.googleapis.com/v1beta/models/{$modelo}:generateContent",
+        $datos = [
+            'systemInstruction' => [
+                'parts' => [
+                    ['text' => $instrucciones],
+                ],
+            ],
+            'contents' => [
                 [
-                    'systemInstruction' => [
-                        'parts' => [
-                            ['text' => $instrucciones],
-                        ],
-                    ],
-                    'contents' => [
-                        [
-                            'role' => 'user',
-                            'parts' => $partes,
-                        ],
-                    ],
-                    'generationConfig' => $configuracion,
-                ]
-            );
+                    'role' => 'user',
+                    'parts' => $partes,
+                ],
+            ],
+            'generationConfig' => $configuracion,
+        ];
+
+        $tieneRespaldo = !empty($modeloRespaldo)
+            && $modeloRespaldo !== $modelo;
+
+        // Evitamos consultar un modelo que falló recientemente
+        $claveCircuito = 'florae:gemini:circuito:' . hash('sha256', $modelo);
+
+        if ($tieneRespaldo && Cache::get($claveCircuito, false)) {
+            Log::info('Circuit Breaker activo: utilizando respaldo directo', [
+                'modelo' => $modeloRespaldo,
+            ]);
+        } else {
+            try {
+                // Consultamos primero el modelo principal
+                $respuesta = $this->enviarConsultaGemini(
+                    $apiKey,
+                    $modelo,
+                    $datos
+                );
+
+                if ($respuesta->successful()) {
+                    return $respuesta;
+                }
+
+                Log::warning('Error en el modelo principal de Gemini', [
+                    'modelo' => $modelo,
+                    'status' => $respuesta->status(),
+                    'detalle' => $respuesta->json('error.message'),
+                ]);
+
+                // Usamos el respaldo solo ante errores temporales
+                if (!$tieneRespaldo || !in_array(
+                    $respuesta->status(),
+                    [408, 429, 500, 502, 503, 504],
+                    true
+                )) {
+                    return $respuesta;
+                }
+
+                Cache::put($claveCircuito, true, 300);
+
+            } catch (ConnectionException $error) {
+                Log::warning('No se pudo conectar con el modelo principal', [
+                    'modelo' => $modelo,
+                ]);
+
+                if (!$tieneRespaldo) {
+                    throw $error;
+                }
+
+                Cache::put($claveCircuito, true, 300);
+            }
+
+        }
+
+        // Consultamos el modelo de respaldo
+        Log::info('Utilizando modelo de respaldo de Gemini', [
+            'modelo' => $modeloRespaldo,
+        ]);
+
+        $respuesta = $this->enviarConsultaGemini(
+            $apiKey,
+            $modeloRespaldo,
+            $datos
+        );
+
+        if ($respuesta->failed()) {
+            Log::warning('Error en el modelo de respaldo de Gemini', [
+                'modelo' => $modeloRespaldo,
+                'status' => $respuesta->status(),
+                'detalle' => $respuesta->json('error.message'),
+            ]);
+        }
+
+        return $respuesta;
     }
+
+    private function enviarConsultaGemini(
+        string $apiKey,
+        string $modelo,
+        array $datos
+    ) {
+        $inicio = microtime(true);
+
+        try {
+            $respuesta = Http::timeout(15)
+                ->connectTimeout(5)
+                ->acceptJson()
+                ->withHeaders([
+                    'x-goog-api-key' => $apiKey,
+                ])
+                ->post(
+                    "https://generativelanguage.googleapis.com/v1beta/models/{$modelo}:generateContent",
+                    $datos
+                );
+
+            Log::info('Tiempo de respuesta de Gemini', [
+                'modelo' => $modelo,
+                'fase' => isset($datos['generationConfig']['responseMimeType'])
+                    ? 'Analisis'
+                    : 'Respuesta',
+                'status' => $respuesta->status(),
+                'segundos' => round(microtime(true) - $inicio, 2),
+            ]);
+
+            return $respuesta;
+
+        } catch (ConnectionException $error) {
+            Log::warning('Fallo de conexion con Gemini', [
+                'modelo' => $modelo,
+                'segundos' => round(microtime(true) - $inicio, 2),
+            ]);
+
+            throw $error;
+        }
+    }
+
 
     private function extraerTexto($respuesta): string
     {
