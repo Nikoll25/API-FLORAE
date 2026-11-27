@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 class Plant extends Model
 {
     use HasFactory;
+
     protected $fillable = [
         'nombre_comun',
         'nombre_cientifico',
@@ -22,7 +23,9 @@ class Plant extends Model
     // Relación uno a muchos con ImagenPlanta
     public function imagenes()
     {
-        return $this->hasMany('App\Models\ImagenPlanta');
+        return $this->hasMany('App\Models\ImagenPlanta')
+            ->orderByDesc('es_principal')
+            ->orderBy('id');
     }
 
     // Relación uno a muchos con PlantCare
@@ -41,6 +44,7 @@ class Plant extends Model
             'jardin_id'
         );
     }
+
     public function plantasJardin()
     {
         return $this->hasMany(PlantaJardin::class, 'planta_id');
