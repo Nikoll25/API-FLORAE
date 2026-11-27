@@ -20,10 +20,12 @@ class Plaga extends Model
         'estado',
     ];
 
-    // Imágenes de la plaga
+    // Imágenes de la plaga ordenadas por la principal
     public function imagenes()
     {
-        return $this->hasMany(ImagenPlaga::class, 'plaga_id');
+        return $this->hasMany(ImagenPlaga::class, 'plaga_id')
+            ->orderByDesc('es_principal')
+            ->orderBy('id');
     }
 
     // Tratamientos asociados
