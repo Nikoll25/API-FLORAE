@@ -6,9 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('plants', function (Blueprint $table) {
@@ -21,14 +18,11 @@ return new class extends Migration
             $table->string('clima', 50);
             $table->string('size', 50);
             // Estado de la planta en el catálogo
-            $table->string('estado', 20)->default('activo');
+            $table->string('estado', 20)->default('activa');
             $table->timestamps();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('plants');

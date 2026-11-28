@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Database\Seeder;
 use App\Models\User;
@@ -10,13 +9,9 @@ use App\Models\Role;
 
 class AdminSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-          $role = Role::where('nombre', 'administrador')
-            ->firstOrFail();
+        $role = Role::where('nombre', 'administrador')->firstOrFail();
 
         $email = env('FLORAE_ADMIN_EMAIL');
         $password = env('FLORAE_ADMIN_PASSWORD');
@@ -36,6 +31,5 @@ class AdminSeeder extends Seeder
                 'estado' => 'activa',
             ]
         );
-
     }
 }

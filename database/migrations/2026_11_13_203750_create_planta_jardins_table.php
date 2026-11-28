@@ -6,14 +6,12 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('planta_jardins', function (Blueprint $table) {
             $table->id();
-            // Creo la llave foránea para Jardines
+
+            // Llave foránea para jardines
             $table->unsignedBigInteger('jardin_id');
 
             $table->foreign('jardin_id')
@@ -22,7 +20,7 @@ return new class extends Migration
                 ->onDelete('cascade')
                 ->onUpdate('cascade');
 
-            // Creo la llave foránea para Plants
+            // Llave foránea para plantas
             $table->unsignedBigInteger('planta_id');
 
             $table->foreign('planta_id')
@@ -31,15 +29,16 @@ return new class extends Migration
                 ->onDelete('restrict')
                 ->onUpdate('cascade');
 
+            // Nombre personalizado del ejemplar
+            $table->string('alias', 100)->nullable();
+
             // Fecha en que se agregó la planta
             $table->timestamp('fecha_agregada')->useCurrent();
+
             $table->timestamps();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('planta_jardins');

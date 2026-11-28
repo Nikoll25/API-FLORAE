@@ -28,11 +28,15 @@ use App\Http\Controllers\SuscripcionController;
 use App\Http\Controllers\PagoController;
 use App\Http\Controllers\ConsumoIaController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\RecuperarPasswordController;
 
 // Registro e inicio de sesión
 Route::post('/register', [AuthController::class, 'register'])->name('api.v1.auth.register');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('api.v1.auth.login');
 Route::post('/cuenta/reactivar', [AuthController::class, 'reactivarCuenta'])->middleware('throttle:5,1')->name('api.v1.auth.reactivar');
+// Recuperación de contraseña
+Route::post('/recuperar-password', [RecuperarPasswordController::class, 'solicitarEnlace'])->middleware('throttle:5,1');
+Route::post('/restablecer-password', [RecuperarPasswordController::class, 'restablecerPassword'])->middleware('throttle:5,1');
 
 // Catálogo público de plantas
 Route::get('/plant', [PlantController::class, 'index'])->name('api.v1.plant.index');
@@ -94,6 +98,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/jardin/plantas', [PlantaJardinController::class, 'index']);
     Route::post('/jardin/plantas', [PlantaJardinController::class, 'store']);
     Route::get('/jardin/plantas/{id}', [PlantaJardinController::class, 'show']);
+    Route::patch('/jardin/plantas/{id}/alias', [PlantaJardinController::class, 'actualizarAlias']);
     Route::delete('/jardin/plantas/{id}', [PlantaJardinController::class, 'destroy']);
 
     // Actividades de cuidado

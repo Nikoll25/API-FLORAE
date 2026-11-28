@@ -10,17 +10,27 @@ use Illuminate\Support\Facades\Route;
 
 class RouteServiceProvider extends ServiceProvider
 {
-    public function register():void
+    public function register(): void
     {
-
+        //
     }
+
     public function boot(): void
     {
+        // Configurar el límite de peticiones de la API
+        RateLimiter::for('api', function (Request $request) {
+            return Limit::perMinute(60)->by(
+                $request->user()?->id ?: $request->ip()
+            );
+        });
+
         $this->mapApiRoutes();
     }
-    protected function mapApiRoutes():void
+
+    // Registrar las rutas de la API
+    protected function mapApiRoutes(): void
     {
-            Route::prefix('v1')
+        Route::prefix('v1')
             ->middleware('api')
             ->group(base_path('routes/api.php'));
     }

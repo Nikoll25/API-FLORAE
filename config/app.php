@@ -59,6 +59,10 @@ return [
 
     'asset_url' => env('ASSET_URL'),
 
+    'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
+
+    'mobile_frontend_url' => env('MOBILE_FRONTEND_URL', 'http://localhost:8081'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

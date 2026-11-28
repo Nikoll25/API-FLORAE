@@ -18,81 +18,88 @@ class GenerarNotificacionesCuidados extends Command
         $hoy = Carbon::today()->toDateString();
         $generadas = 0;
 
-        ActividadCuidado::with([
-            'plantaJardin.jardin.user',
-            'plantaJardin.plant',
-            'plantCare',
-        ])
-            ->where('estado', 'pendiente')
-            ->whereDate('fecha_programada', '<=', $hoy)
-            ->chunkById(100, function ($actividades) use ($hoy, &$generadas) {
+        try {
+            ActividadCuidado::with([
+                'plantaJardin.jardin.user',
+                'plantaJardin.plant',
+                'plantCare',
+            ])
+                ->where('estado', 'pendiente')
+                ->whereDate('fecha_programada', '<=', $hoy)
+                ->chunkById(100, function ($actividades) use ($hoy, &$generadas) {
 
-                foreach ($actividades as $actividad) {
+                    foreach ($actividades as $actividad) {
+                        $plantaJardin = $actividad->plantaJardin;
+                        $usuario = $plantaJardin?->jardin?->user;
 
-                    $plantaJardin = $actividad->plantaJardin;
-                    $usuario = $plantaJardin?->jardin?->user;
+                        if (!$usuario) {
+                            continue;
+                        }
 
-                    if (!$usuario) {
-                        continue;
+                        // Respetar las preferencias del usuario
+                        if (!$usuario->notificaciones_cuidados) {
+                            continue;
+                        }
+
+                        // Evitar notificaciones repetidas
+                        $existe = Notificacion::where('usuario_id', $usuario->id)
+                            ->where('actividad_cuidado_id', $actividad->id)
+                            ->where('tipo', 'cuidado')
+                            ->exists();
+
+                        if ($existe) {
+                            continue;
+                        }
+
+                        // Usar el alias o el nombre de la especie
+                        $alias = trim((string) $plantaJardin->alias);
+
+                        $nombrePlanta = $alias !== ''
+                            ? $alias
+                            : ($plantaJardin->plant?->nombre_comun
+                                ?: $plantaJardin->plant?->nombre_cientifico
+                                ?: 'tu planta');
+
+                        $tipoCuidado =
+                            $actividad->plantCare?->tipo ?? 'cuidado';
+
+                        $vencida = $actividad->fecha_programada
+                            ->toDateString() < $hoy;
+
+                        $titulo = $vencida
+                            ? 'Tienes un cuidado vencido'
+                            : 'Tienes un cuidado para hoy';
+
+                        $mensaje = $vencida
+                            ? "Tienes pendiente {$tipoCuidado} de {$nombrePlanta}. La fecha programada ya pasó."
+                            : "Hoy debes realizar {$tipoCuidado} de {$nombrePlanta}.";
+
+                        Notificacion::create([
+                            'usuario_id' => $usuario->id,
+                            'actividad_cuidado_id' => $actividad->id,
+                            'aplicacion_tratamiento_id' => null,
+                            'tipo' => 'cuidado',
+                            'titulo' => $titulo,
+                            'mensaje' => $mensaje,
+                            'fecha_envio' => now(),
+                            'fecha_lectura' => null,
+                        ]);
+
+                        $generadas++;
                     }
+                });
 
-                    // Respetar la configuración del usuario
-                    if (!$usuario->notificaciones_cuidados) {
-                        continue;
-                    }
+            $this->info("Notificaciones generadas: {$generadas}");
 
-                    // Evitar crear avisos repetidos
-                    $existe = Notificacion::where(
-                        'usuario_id',
-                        $usuario->id
-                    )
-                        ->where(
-                            'actividad_cuidado_id',
-                            $actividad->id
-                        )
-                        ->where('tipo', 'cuidado')
-                        ->exists();
+            return self::SUCCESS;
 
-                    if ($existe) {
-                        continue;
-                    }
+        } catch (\Throwable $error) {
+            report($error);
 
-                    $nombrePlanta =
-                        $plantaJardin->plant?->common_name
-                        ?? 'tu planta';
+            $this->error('No se pudieron generar todas las notificaciones.');
+            $this->info("Notificaciones generadas antes del error: {$generadas}");
 
-                    $tipoCuidado =
-                        $actividad->plantCare?->tipo
-                        ?? 'cuidado';
-
-                    $vencida = $actividad->fecha_programada
-                        ->toDateString() < $hoy;
-
-                    $titulo = $vencida
-                        ? 'Tienes un cuidado vencido'
-                        : 'Tienes un cuidado para hoy';
-
-                    $mensaje = $vencida
-                        ? "Tienes pendiente {$tipoCuidado} de {$nombrePlanta}. La fecha programada ya pasó."
-                        : "Hoy debes realizar {$tipoCuidado} de {$nombrePlanta}.";
-
-                    Notificacion::create([
-                        'usuario_id' => $usuario->id,
-                        'actividad_cuidado_id' => $actividad->id,
-                        'aplicacion_tratamiento_id' => null,
-                        'tipo' => 'cuidado',
-                        'titulo' => $titulo,
-                        'mensaje' => $mensaje,
-                        'fecha_envio' => now(),
-                        'fecha_lectura' => null,
-                    ]);
-
-                    $generadas++;
-                }
-            });
-
-        $this->info("Notificaciones generadas: {$generadas}");
-
-        return self::SUCCESS;
+            return self::FAILURE;
+        }
     }
 }

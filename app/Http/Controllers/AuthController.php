@@ -20,29 +20,57 @@ class AuthController extends Controller
             'nombre' => 'required|string|max:100',
             'email' => 'required|email|max:150|unique:users,email',
             'password' => 'required|string|min:8|confirmed',
+            'acepta_terminos' => 'required|accepted',
+            'version_terminos' => 'required|string|in:1.0',
+        ], [
+            'nombre.required' => 'Ingresa tu nombre.',
+            'email.required' => 'Ingresa tu correo electrónico.',
+            'email.email' => 'Ingresa un correo electrónico válido.',
+            'email.unique' => 'Este correo electrónico ya está registrado.',
+            'password.required' => 'Ingresa una contraseña.',
+            'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
+            'password.confirmed' => 'Las contraseñas no coinciden.',
+            'acepta_terminos.required' => 'Debes aceptar los términos y condiciones.',
+            'acepta_terminos.accepted' => 'Debes aceptar los términos y condiciones.',
+            'version_terminos.required' => 'No se recibió la versión de los términos.',
+            'version_terminos.in' => 'Debes aceptar la versión vigente de los términos.',
         ]);
 
-        $rol = Role::where('nombre', 'usuario')->firstOrFail();
+        try {
+            $rol = Role::where('nombre', 'usuario')->firstOrFail();
 
-        $user = DB::transaction(function () use ($datos, $rol) {
-            $user = User::create([
-                'nombre' => $datos['nombre'],
-                'email' => $datos['email'],
-                'password' => Hash::make($datos['password']),
-                'role_id' => $rol->id,
-                'estado' => 'activa',
-            ]);
+            $resultado = DB::transaction(function () use ($datos, $rol) {
+                $user = User::create([
+                    'nombre' => $datos['nombre'],
+                    'email' => $datos['email'],
+                    'password' => Hash::make($datos['password']),
+                    'role_id' => $rol->id,
+                    'estado' => 'activa',
+                    'terminos_aceptados_en' => now(),
+                    'version_terminos' => $datos['version_terminos'],
+                ]);
 
-            Jardin::create(['user_id' => $user->id]);
+                Jardin::create(['user_id' => $user->id]);
 
-            return $user;
-        });
+                return [
+                    'user' => $user->load('role'),
+                    'token' => $user->createToken('florae_token')->plainTextToken,
+                ];
+            });
 
-        return response()->json([
-            'mensaje' => 'Usuario registrado correctamente',
-            'user' => $user->load('role'),
-            'token' => $user->createToken('florae_token')->plainTextToken,
-        ], 201);
+            return response()->json([
+                'mensaje' => 'Usuario registrado correctamente',
+                'user' => $resultado['user'],
+                'token' => $resultado['token'],
+            ], 201);
+
+        } catch (\Throwable $error) {
+            report($error);
+
+            return response()->json([
+                'mensaje' => 'No fue posible crear la cuenta. Intenta nuevamente.',
+            ], 500);
+        }
     }
 
     // Iniciar sesión
@@ -160,7 +188,9 @@ class AuthController extends Controller
     {
         $request->user()->currentAccessToken()?->delete();
 
-        return response()->json(['mensaje' => 'Sesión cerrada correctamente']);
+        return response()->json([
+            'mensaje' => 'Sesión cerrada correctamente',
+        ]);
     }
 
     // Actualizar nombre y correo
@@ -250,7 +280,9 @@ class AuthController extends Controller
         });
 
         if (!$resultado) {
-            return response()->json(['mensaje' => 'La cuenta no está activa.'], 409);
+            return response()->json([
+                'mensaje' => 'La cuenta no está activa.',
+            ], 409);
         }
 
         return response()->json([

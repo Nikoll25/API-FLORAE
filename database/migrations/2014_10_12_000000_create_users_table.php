@@ -6,14 +6,12 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('users', function (Blueprint $table) {
             $table->id();
-            // Llave foránea para Roles
+
+            // Llave foránea para roles
             $table->unsignedBigInteger('role_id');
 
             $table->foreign('role_id')
@@ -27,10 +25,18 @@ return new class extends Migration
             $table->string('email', 150)->unique();
             $table->string('password', 255);
             $table->string('imagen_url')->nullable();
-            $table->string('imagen_public_id')->nullable();            // Verificación del correo electrónico
+            $table->string('imagen_public_id')->nullable();
+
+            // Verificación del correo electrónico
             $table->timestamp('email_verificado_en')->nullable();
+
+            // Aceptación de términos y condiciones
+            $table->timestamp('terminos_aceptados_en')->nullable();
+            $table->string('version_terminos', 20)->nullable();
+
             // Estado de la cuenta
             $table->string('estado', 20)->default('activa');
+
             // Administrador que creó la cuenta
             $table->unsignedBigInteger('creado_por')->nullable();
 
@@ -42,17 +48,16 @@ return new class extends Migration
 
             // Fecha de registro
             $table->timestamp('fecha_registro')->useCurrent();
+
             // Preferencias de notificaciones
             $table->boolean('notificaciones_cuidados')->default(true);
             $table->boolean('notificaciones_tratamientos')->default(true);
+
             $table->rememberToken();
             $table->timestamps();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('users');

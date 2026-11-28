@@ -30,11 +30,17 @@ class PlantaJardinController extends Controller
         ], 200);
     }
 
-    // Agregar una planta al jardín y generar sus cuidados
+    // Agregar un ejemplar al jardín y generar sus cuidados
     public function store(Request $request)
     {
         $datos = $request->validate([
-            'planta_id' => 'required|integer|exists:plants,id'
+            'planta_id' => 'required|integer|exists:plants,id',
+            'alias' => 'nullable|string|max:100',
+        ], [
+            'planta_id.required' => 'Debes seleccionar una planta.',
+            'planta_id.exists' => 'La planta seleccionada no existe.',
+            'alias.string' => 'El alias debe ser un texto.',
+            'alias.max' => 'El alias no puede superar los 100 caracteres.',
         ]);
 
         $jardin = Jardin::where('user_id', $request->user()->id)
@@ -51,51 +57,56 @@ class PlantaJardinController extends Controller
             ], 404);
         }
 
-        // Crear la planta y sus actividades en una transacción
-        $plantaJardin = DB::transaction(function () use ($jardin, $plant) {
+        try {
+            $alias = trim($datos['alias'] ?? '');
 
-            // Registrar la planta en el jardín
-            $plantaJardin = PlantaJardin::create([
-                'jardin_id' => $jardin->id,
-                'planta_id' => $plant->id
-            ]);
+            // Crear el ejemplar y sus actividades
+            $plantaJardin = DB::transaction(function () use ($jardin, $plant, $alias) {
+                $plantaJardin = PlantaJardin::create([
+                    'jardin_id' => $jardin->id,
+                    'planta_id' => $plant->id,
+                    'alias' => $alias !== '' ? $alias : null,
+                ]);
 
-            // Fecha inicial de los cuidados
-            $fechaActual = today()->toDateString();
+                $fechaActual = today()->toDateString();
 
-            // Generar actividades para los cuidados periódicos
-            foreach ($plant->cuidados as $cuidado) {
+                // Generar actividades para los cuidados periódicos
+                foreach ($plant->cuidados as $cuidado) {
+                    if ($cuidado->frecuencia_dias === null) {
+                        continue;
+                    }
 
-                // Los cuidados sin frecuencia no generan actividades
-                if ($cuidado->frecuencia_dias === null) {
-                    continue;
+                    ActividadCuidado::create([
+                        'planta_jardin_id' => $plantaJardin->id,
+                        'plant_care_id' => $cuidado->id,
+                        'fecha_programada' => $fechaActual,
+                        'fecha_realizacion' => null,
+                        'estado' => 'pendiente'
+                    ]);
                 }
 
-                ActividadCuidado::create([
-                    'planta_jardin_id' => $plantaJardin->id,
-                    'plant_care_id' => $cuidado->id,
-                    'fecha_programada' => $fechaActual,
-                    'fecha_realizacion' => null,
-                    'estado' => 'pendiente'
+                return $plantaJardin->load([
+                    'plant.imagenes',
+                    'plant.cuidados',
+                    'actividades.plantCare'
                 ]);
-            }
+            });
 
-            return $plantaJardin;
-        });
+            return response()->json([
+                'mensaje' => 'Planta agregada al jardín correctamente',
+                'planta' => $plantaJardin
+            ], 201);
 
-        // Cargar la información de la planta y sus actividades
-        $plantaJardin->load([
-            'plant.imagenes',
-            'plant.cuidados',
-            'actividades.plantCare'
-        ]);
+        } catch (\Throwable $error) {
+            report($error);
 
-        return response()->json([
-            'mensaje' => 'Planta agregada al jardín correctamente',
-            'planta' => $plantaJardin
-        ], 201);
+            return response()->json([
+                'mensaje' => 'No fue posible agregar la planta al jardín.'
+            ], 500);
+        }
     }
-    // Mostrar una planta específica del jardín
+
+    // Mostrar un ejemplar específico del jardín
     public function show(Request $request, $id)
     {
         $jardin = Jardin::where('user_id', $request->user()->id)
@@ -116,23 +127,74 @@ class PlantaJardinController extends Controller
         ], 200);
     }
 
-    // Eliminar una planta del jardín
-    public function destroy(Request $request, $id)
+    // Actualizar o eliminar el alias de un ejemplar
+    public function actualizarAlias(Request $request, $id)
     {
-        // Obtener el jardín del usuario autenticado
+        $datos = $request->validate([
+            'alias' => 'present|nullable|string|max:100',
+        ], [
+            'alias.present' => 'Debes enviar el campo alias.',
+            'alias.string' => 'El alias debe ser un texto.',
+            'alias.max' => 'El alias no puede superar los 100 caracteres.',
+        ]);
+
         $jardin = Jardin::where('user_id', $request->user()->id)
             ->firstOrFail();
 
-        // Buscar la planta específica dentro de ese jardín
+        // Verificar que el ejemplar pertenezca al usuario
         $planta = PlantaJardin::where('jardin_id', $jardin->id)
             ->where('id', $id)
             ->firstOrFail();
 
-        // Eliminar la planta del jardín
-        $planta->delete();
+        try {
+            $alias = trim($datos['alias'] ?? '');
 
-        return response()->json([
-            'mensaje' => 'Planta eliminada del jardín correctamente'
-        ], 200);
+            $planta->update([
+                'alias' => $alias !== '' ? $alias : null,
+            ]);
+
+            $planta->load([
+                'plant.imagenes',
+                'plant.cuidados'
+            ]);
+
+            return response()->json([
+                'mensaje' => 'Alias actualizado correctamente',
+                'planta' => $planta
+            ], 200);
+
+        } catch (\Throwable $error) {
+            report($error);
+
+            return response()->json([
+                'mensaje' => 'No fue posible actualizar el alias.'
+            ], 500);
+        }
+    }
+
+    // Eliminar un ejemplar del jardín
+    public function destroy(Request $request, $id)
+    {
+        $jardin = Jardin::where('user_id', $request->user()->id)
+            ->firstOrFail();
+
+        $planta = PlantaJardin::where('jardin_id', $jardin->id)
+            ->where('id', $id)
+            ->firstOrFail();
+
+        try {
+            $planta->delete();
+
+            return response()->json([
+                'mensaje' => 'Planta eliminada del jardín correctamente'
+            ], 200);
+
+        } catch (\Throwable $error) {
+            report($error);
+
+            return response()->json([
+                'mensaje' => 'No fue posible eliminar la planta del jardín.'
+            ], 500);
+        }
     }
 }

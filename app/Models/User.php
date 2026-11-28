@@ -23,6 +23,8 @@ class User extends Authenticatable
         'fecha_registro',
         'notificaciones_cuidados',
         'notificaciones_tratamientos',
+        'terminos_aceptados_en',
+        'version_terminos',
     ];
 
     protected $hidden = [
@@ -36,6 +38,7 @@ class User extends Authenticatable
         'fecha_registro' => 'datetime',
         'notificaciones_cuidados' => 'boolean',
         'notificaciones_tratamientos' => 'boolean',
+        'terminos_aceptados_en' => 'datetime',
     ];
 
     // Relación con el rol
